@@ -1,0 +1,33 @@
+
+name: Validate AI Engineering Skills
+
+on:
+  push:
+    branches:
+      - main
+      - master
+  pull_request:
+    branches:
+      - main
+      - master
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate-skills:
+    name: Validate Skills
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set executable permissions
+        run: |
+          chmod +x scripts/*.sh
+
+      - name: Validate skills
+        run: |
+          ./scripts/validate-skills.sh
