@@ -4,8 +4,17 @@
 set -Eeuo pipefail
 
 # ============================================================
-# AI Engineering Skills System
+# AI ENGINEERING SKILLS SYSTEM
 # Global Skill Installer
+#
+# Compatible with:
+# - macOS Bash 3.2+
+# - Linux Bash 4+
+#
+# Installation targets:
+# - ~/.agents/skills
+# - ~/.claude/skills
+# - ~/.cursor/skills
 # ============================================================
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -42,6 +51,56 @@ error() {
 }
 
 # ------------------------------------------------------------
+# Usage
+# ------------------------------------------------------------
+
+show_usage() {
+  cat <<'EOF'
+
+============================================================
+AI ENGINEERING SKILLS SYSTEM
+Global Skill Installer
+============================================================
+
+Usage:
+  ./scripts/install-global.sh <target> [skill-name]
+
+Available targets:
+
+  all             Install all available skills
+  backend         Install backend engineering skills
+  frontend        Install frontend engineering skills
+  mobile          Install mobile engineering skills
+  desktop         Install desktop engineering skills
+  visual-editor   Install visual editor skills
+  quality         Install engineering quality skills
+  skill           Install one specific skill
+  help            Display this help message
+
+Examples:
+
+  ./scripts/install-global.sh all
+
+  ./scripts/install-global.sh backend
+
+  ./scripts/install-global.sh frontend
+
+  ./scripts/install-global.sh mobile
+
+  ./scripts/install-global.sh desktop
+
+  ./scripts/install-global.sh visual-editor
+
+  ./scripts/install-global.sh quality
+
+  ./scripts/install-global.sh skill java-spring-review
+
+============================================================
+
+EOF
+}
+
+# ------------------------------------------------------------
 # Validation
 # ------------------------------------------------------------
 
@@ -67,6 +126,8 @@ BACKEND_SKILLS=(
   test-review
   refactoring
   backend-code-review
+  data-structure-review
+  end-to-end-feature-engineering
 )
 
 FRONTEND_SKILLS=(
@@ -98,6 +159,7 @@ FRONTEND_SKILLS=(
   ui-testing
   ui-security-review
   ui-code-review
+  end-to-end-web-engineering
 )
 
 MOBILE_SKILLS=(
@@ -119,6 +181,7 @@ MOBILE_SKILLS=(
   react-native-navigation
   react-native-performance
   react-native-native-modules
+  end-to-end-mobile-engineering
 )
 
 DESKTOP_SKILLS=(
@@ -127,9 +190,7 @@ DESKTOP_SKILLS=(
   desktop-keyboard-accessibility
   desktop-native-integration
   desktop-performance
-  electron-architecture
-  tauri-architecture
-  desktop-security
+  end-to-end-feature-engineering
 )
 
 VISUAL_EDITOR_SKILLS=(
@@ -154,6 +215,7 @@ QUALITY_SKILLS=(
   performance-review
   security-review
   test-review
+  data-structure-review
 )
 
 # ------------------------------------------------------------
@@ -161,85 +223,73 @@ QUALITY_SKILLS=(
 # ------------------------------------------------------------
 
 get_skills() {
+
   case "$INSTALL_TARGET" in
+
     all)
-      find "$SOURCE_DIR" -mindepth 1 -maxdepth 1 \
-        -type d -exec basename {} \; | sort
+      find "$SOURCE_DIR" \
+        -mindepth 1 \
+        -maxdepth 1 \
+        -type d \
+        -exec basename {} \; | sort
       ;;
+
     backend)
       printf '%s\n' "${BACKEND_SKILLS[@]}"
       ;;
+
     frontend)
       printf '%s\n' "${FRONTEND_SKILLS[@]}"
       ;;
+
     mobile)
       printf '%s\n' "${MOBILE_SKILLS[@]}"
       ;;
+
     desktop)
       printf '%s\n' "${DESKTOP_SKILLS[@]}"
       ;;
+
     visual-editor)
       printf '%s\n' "${VISUAL_EDITOR_SKILLS[@]}"
       ;;
+
     quality)
       printf '%s\n' "${QUALITY_SKILLS[@]}"
       ;;
+
     skill)
       if [[ -z "$SELECTED_SKILL" ]]; then
         error "Provide a skill name."
         exit 1
       fi
+
       printf '%s\n' "$SELECTED_SKILL"
       ;;
+
     *)
       error "Unknown installation target: $INSTALL_TARGET"
       show_usage
       exit 1
       ;;
+
   esac
 }
 
 # ------------------------------------------------------------
-# Usage
-# ------------------------------------------------------------
-
-show_usage() {
-  cat <<EOF
-
-Usage:
-  ./scripts/install-global.sh <target> [skill-name]
-
-Targets:
-  all             Install all available skills
-  backend         Install backend engineering skills
-  frontend        Install frontend engineering skills
-  mobile          Install mobile engineering skills
-  desktop         Install desktop engineering skills
-  visual-editor   Install visual editor skills
-  quality         Install code quality and review skills
-  skill           Install one specific skill
-
-Examples:
-  ./scripts/install-global.sh all
-  ./scripts/install-global.sh backend
-  ./scripts/install-global.sh frontend
-  ./scripts/install-global.sh mobile
-  ./scripts/install-global.sh desktop
-  ./scripts/install-global.sh visual-editor
-  ./scripts/install-global.sh quality
-  ./scripts/install-global.sh skill java-spring-review
-
-EOF
-}
-
-# ------------------------------------------------------------
-# Install a single skill
+# Install one skill
 # ------------------------------------------------------------
 
 install_skill() {
+
   local skill_name="$1"
   local skill_source="$SOURCE_DIR/$skill_name"
+  local link_path
+  local target_dir
+  local existing_target
+  local skill_success=0
 
+  # Validate skill
   if [[ ! -d "$skill_source" || ! -f "$skill_source/SKILL.md" ]]; then
     warning "Skill not found or invalid: $skill_name"
     return 1
@@ -249,15 +299,17 @@ install_skill() {
 
     mkdir -p "$target_dir"
 
-    local link_path="$target_dir/$skill_name"
+    link_path="$target_dir/$skill_name"
 
+    # Already installed symlink
     if [[ -L "$link_path" ]]; then
 
-      local existing_target
       existing_target="$(readlink "$link_path")"
 
+      # Handle relative and absolute symlink paths
       if [[ "$existing_target" == "$skill_source" ]]; then
         info "Already installed: $skill_name -> $target_dir"
+        skill_success=1
         continue
       fi
 
@@ -265,16 +317,27 @@ install_skill() {
       continue
     fi
 
+    # Preserve existing files and directories
     if [[ -e "$link_path" ]]; then
       warning "Existing file or directory preserved: $link_path"
       continue
     fi
 
-    ln -s "$skill_source" "$link_path"
-
-    success "Installed $skill_name -> $target_dir"
+    # Create symlink
+    if ln -s "$skill_source" "$link_path"; then
+      success "Installed $skill_name -> $target_dir"
+      skill_success=1
+    else
+      warning "Installation failed: $skill_name -> $target_dir"
+    fi
 
   done
+
+  if [[ "$skill_success" -eq 1 ]]; then
+    return 0
+  fi
+
+  return 1
 }
 
 # ------------------------------------------------------------
@@ -288,22 +351,45 @@ echo "================================================"
 echo ""
 
 info "Repository: $ROOT_DIR"
+info "Skills directory: $SOURCE_DIR"
 info "Installation target: $INSTALL_TARGET"
 
-if [[ "$INSTALL_TARGET" == "help" || "$INSTALL_TARGET" == "--help" || "$INSTALL_TARGET" == "-h" ]]; then
+# Help
+if [[ "$INSTALL_TARGET" == "help" || \
+      "$INSTALL_TARGET" == "--help" || \
+      "$INSTALL_TARGET" == "-h" ]]; then
+
   show_usage
   exit 0
+
 fi
 
-mapfile -t SKILLS < <(get_skills)
+# Resolve skills without mapfile (Bash 3.2 compatible)
+SKILLS=()
+
+while IFS= read -r skill; do
+
+  if [[ -n "$skill" ]]; then
+    SKILLS+=("$skill")
+  fi
+
+done <<< "$(get_skills)"
 
 if [[ "${#SKILLS[@]}" -eq 0 ]]; then
   error "No skills selected."
   exit 1
 fi
 
+# ------------------------------------------------------------
+# Installation counters
+# ------------------------------------------------------------
+
 INSTALLED=0
 SKIPPED=0
+
+# ------------------------------------------------------------
+# Install selected skills
+# ------------------------------------------------------------
 
 for skill in "${SKILLS[@]}"; do
 
@@ -315,14 +401,20 @@ for skill in "${SKILLS[@]}"; do
 
 done
 
+# ------------------------------------------------------------
+# Summary
+# ------------------------------------------------------------
+
 echo ""
 echo "================================================"
 echo "              INSTALLATION SUMMARY"
 echo "================================================"
+
 echo "Selected skills : ${#SKILLS[@]}"
 echo "Successful      : $INSTALLED"
 echo "Skipped/Invalid : $SKIPPED"
 echo "Agent targets   : ${#AGENT_DIRS[@]}"
+
 echo "================================================"
 echo ""
 
@@ -331,3 +423,4 @@ if [[ "$SKIPPED" -gt 0 ]]; then
 fi
 
 success "Global installation process completed."
+
